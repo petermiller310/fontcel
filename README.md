@@ -25,7 +25,15 @@ Watch a line of text change as you refine curves and kerning. Compare revisions,
 
 Use [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.12–3.14. The browser editor works offline after setup. No frontend build or API key is required.
 
-**From source**
+**Install [Fontcel 0.1.0b1](https://github.com/petermiller310/fontcel/releases/tag/v0.1.0b1)**
+
+```sh
+uv tool install --python 3.13 https://github.com/petermiller310/fontcel/releases/download/v0.1.0b1/fontcel-0.1.0b1-py3-none-any.whl
+fontcel browser
+```
+
+<details>
+<summary>Run from source instead</summary>
 
 ```sh
 git clone https://github.com/petermiller310/fontcel.git
@@ -33,12 +41,7 @@ cd fontcel
 uv run --locked --no-dev --python 3.13 fontcel browser
 ```
 
-**Without a checkout** · Once [0.1.0b1](docs/releases/v0.1.0b1.md) is published on GitHub, install the versioned wheel as a tool.
-
-```sh
-uv tool install --python 3.13 https://github.com/petermiller310/fontcel/releases/download/v0.1.0b1/fontcel-0.1.0b1-py3-none-any.whl
-fontcel browser
-```
+</details>
 
 Open [127.0.0.1:9176](http://127.0.0.1:9176/). In the **Forma** starter project, enter `nano` in **Live proof** and press Enter. Select **o**, click **Edit**, and drag a point to see the word change.
 

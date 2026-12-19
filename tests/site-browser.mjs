@@ -343,8 +343,15 @@ async function explains() {
     "rgb(0, 0, 0)",
     "GitHub mark is black",
   );
-  assert.match(await repo.getAttribute("aria-label"), /GitHub/i);
-  assert.equal(await page.locator('a[href*="github"]').count(), 0);
+  const link = header.getByRole("link", { name: "Fontcel on GitHub" });
+  assert.equal(await link.count(), 1);
+  assert.equal(
+    await link.getAttribute("href"),
+    "https://github.com/petermiller310/fontcel",
+  );
+  assert.equal(await link.getAttribute("target"), "_blank");
+  assert.equal(await link.getAttribute("rel"), "noopener noreferrer");
+  assert.equal(await page.locator('a[href*="github"]').count(), 1);
 
   // Kept sections remain intact.
   await page.getByRole("heading", { name: "From prompt to font" }).waitFor();
