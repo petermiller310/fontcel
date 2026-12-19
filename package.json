@@ -1,0 +1,37 @@
+{
+  "name": "fontcel",
+  "version": "0.1.0-beta.1",
+  "private": true,
+  "license": "MIT",
+  "packageManager": "bun@1.4.5",
+  "type": "module",
+  "scripts": {
+    "build": "bun scripts/build.mjs",
+    "generate:types": "uv run --locked python scripts/editor_types.py && prettier --write web/model.generated.ts",
+    "typecheck": "uv run --locked ty check --error-on-warning && tsc --noEmit",
+    "test:browser": "bun tests/browser.mjs",
+    "test:panel": "bun tests/panel-browser.mjs",
+    "test:site": "bun tests/site-browser.mjs",
+    "lint": "oxlint --deny-warnings web scripts tests && stylelint \"web/**/*.css\" && uv run --locked ruff check fontcel scripts tests typings",
+    "format": "prettier --write web \"scripts/**/*.mjs\" \"tests/**/*.{js,mjs}\" package.json tsconfig.json .oxlintrc.json .stylelintrc.json \".github/workflows/*.yml\" && uv run --locked ruff check --select I --fix fontcel scripts tests typings && uv run --locked ruff format fontcel scripts tests typings",
+    "format:check": "prettier --check web \"scripts/**/*.mjs\" \"tests/**/*.{js,mjs}\" package.json tsconfig.json .oxlintrc.json .stylelintrc.json \".github/workflows/*.yml\" && uv run --locked ruff format --check fontcel scripts tests typings",
+    "check": "bun run lint && bun run typecheck && bun run format:check"
+  },
+  "dependencies": {
+    "lucide-react": "^0.563.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "oxlint": "1.94.0",
+    "playwright": "^1.65.1",
+    "prettier": "3.10.1",
+    "stylelint": "18.0.0",
+    "stylelint-config-recommended": "19.0.0",
+    "typescript": "^7.0.2"
+  }
+}

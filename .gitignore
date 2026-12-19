@@ -1,0 +1,16 @@
+.venv/
+node_modules/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+*.sqlite*
+output/
+dist/
+build/
+*.egg-info/
+.playwright-cli/
+.hosts/
+
+.coverage
+.coverage.*

@@ -1,0 +1,428 @@
+/*
+ * The live panel: one column beside a conversation, two when there is room.
+ * Colors, controls and the wordmark come from studio.css.
+ */
+.live {
+  --pad: 12px;
+
+  height: 100%;
+  display: grid;
+  grid-template:
+    "head" 46px
+    "status" auto
+    "stage" minmax(210px, 5fr)
+    "letters" auto
+    "proof" 84px
+    "activity" minmax(190px, 4fr) / minmax(0, 1fr);
+  padding: var(--top) var(--right) var(--bottom) var(--left);
+  overflow: hidden auto;
+  scrollbar-color: var(--ink) transparent;
+  scrollbar-width: thin;
+}
+
+/* Header */
+
+.live-head {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 var(--pad);
+  border-bottom: var(--rule);
+}
+
+.live-icon {
+  display: none;
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.live-head .project-select {
+  flex: 0 1 auto;
+}
+
+.live-project {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-head .icon-btn {
+  flex: none;
+  margin-left: -8px;
+}
+
+.live-head .follow-toggle {
+  flex: none;
+  margin-left: auto;
+}
+
+/* Status: always two lines, so nothing below it moves */
+
+.live-status {
+  grid-area: status;
+  min-width: 0;
+  padding: 8px var(--pad) 9px;
+  border-bottom: var(--rule);
+}
+
+.live-headline {
+  display: flex;
+  height: 24px;
+  font-size: 18px;
+  line-height: 24px;
+  white-space: pre;
+}
+
+/* A long name gives way before the letter does. */
+.live-headline > * {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.live-headline > strong:not(:only-child) {
+  flex-shrink: 1000;
+  min-width: 3em;
+}
+
+.live-detail {
+  height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Stage */
+
+.live-stage {
+  grid-area: stage;
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.live-caption {
+  flex: none;
+  display: flex;
+  gap: 10px;
+  height: 28px;
+  padding: 0 var(--pad);
+  line-height: 28px;
+}
+
+.live-before {
+  margin-left: auto;
+}
+
+.live-before::before {
+  content: "";
+  display: inline-block;
+  width: 18px;
+  height: 2px;
+  margin-right: 6px;
+  background: var(--signal);
+  vertical-align: 0.25em;
+}
+
+/* The old outline stays long enough to compare, then leaves. */
+.live-before,
+.live-old {
+  animation: leave 1ms 5s forwards;
+}
+
+@keyframes leave {
+  to {
+    visibility: hidden;
+  }
+}
+
+.live-letter {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+
+.live-guide {
+  stroke: var(--ink);
+  stroke-width: 0.5;
+  shape-rendering: crispedges;
+  vector-effect: non-scaling-stroke;
+}
+
+.live-base {
+  stroke-width: 1;
+}
+
+.live-letter text {
+  fill: var(--ink);
+  font-weight: 600;
+}
+
+.live-ink {
+  fill: var(--ink);
+}
+
+.live-trace,
+.live-old {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.live-trace {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.live-trace,
+.live-old > * {
+  vector-effect: non-scaling-stroke;
+}
+
+.live-old {
+  stroke: var(--signal);
+}
+
+.live-undrawn {
+  position: absolute;
+  inset: 50% 0 auto;
+  margin: 0;
+  text-align: center;
+}
+
+/* Letters */
+
+.live-letters {
+  grid-area: letters;
+  position: relative;
+  max-height: 106px;
+  overflow-y: auto;
+  border-top: var(--rule);
+  scrollbar-color: var(--ink) transparent;
+  scrollbar-width: thin;
+}
+
+.live-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--ink);
+}
+
+.live-tile {
+  position: relative;
+  flex: 1 0 auto;
+  min-width: 26px;
+  height: 42px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+
+.live-tile[aria-current] {
+  flex-grow: 1000;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.live-tile:focus-visible {
+  outline-color: currentcolor;
+  outline-offset: -4px;
+}
+
+.live-tile svg {
+  flex: none;
+  overflow: visible;
+  fill: currentcolor;
+}
+
+.live-tile-empty {
+  font-size: 24px;
+  font-weight: 100;
+  line-height: 1;
+}
+
+/* Just changed: the signal hairline runs across the tile. */
+.live-tile[data-fresh]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--signal);
+  transform-origin: left;
+  animation: arrive 320ms cubic-bezier(0.1, 0.9, 0.3, 1);
+}
+
+/* Proof */
+
+.live-proof {
+  grid-area: proof;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 6px var(--pad);
+  border-top: var(--rule);
+}
+
+.live-proof-box {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+/* A letter nobody has drawn yet is a hairline. */
+.live-proof p {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  font-weight: 100;
+  line-height: 1.2;
+}
+
+.live-proof small {
+  font-size: 11px;
+}
+
+/* Activity */
+
+.live-activity {
+  grid-area: activity;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 0 var(--pad) 10px;
+  border-top: var(--rule);
+  scrollbar-color: var(--ink) transparent;
+  scrollbar-width: thin;
+}
+
+.live-activity h3 {
+  position: sticky;
+  top: 0;
+  padding: 8px 0 6px;
+  background: var(--paper);
+}
+
+.live-activity p {
+  margin: 0;
+}
+
+.live-activity ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* What an action came to shows as the weight of its rule. */
+.live-activity li {
+  padding: 5px 0 5px 10px;
+  border-left: 1px solid var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.live-activity li + li {
+  margin-top: 3px;
+}
+
+.live-activity li[data-status="running"] {
+  padding-left: 3px;
+  border-left-width: 8px;
+}
+
+.live-activity li[data-status="failed"] {
+  padding-left: 9px;
+  border-left: 2px solid var(--signal);
+}
+
+.live-deed {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.live-deed time {
+  flex: none;
+}
+
+.live-label,
+.live-reason {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+.live-reason {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* Before there is a font */
+
+.live-waiting {
+  grid-template:
+    "welcome" auto
+    "status" auto
+    "activity" minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.live-waiting .live-activity {
+  border-top: 0;
+}
+
+.live-welcome {
+  grid-area: welcome;
+  padding: 24px var(--pad);
+  border-bottom: var(--rule);
+}
+
+@media (max-width: 359px) {
+  .live-head .wordmark {
+    display: none;
+  }
+
+  .live-icon {
+    display: block;
+  }
+}
+
+@media (max-height: 700px) and (max-width: 759px) {
+  .live {
+    grid-template-rows:
+      46px auto minmax(170px, 5fr)
+      auto 64px minmax(150px, 4fr);
+  }
+
+  .live-letters {
+    max-height: 64px;
+  }
+}
+
+@media (min-width: 760px) {
+  .live:not(.live-waiting) {
+    grid-template:
+      "head head" 46px
+      "status status" auto
+      "stage letters" auto
+      "stage activity" minmax(0, 1fr)
+      "proof activity" 132px / minmax(0, 1fr) 320px;
+  }
+
+  .live-letters {
+    max-height: 235px;
+    border-top: 0;
+  }
+
+  .live-letters,
+  .live:not(.live-waiting) .live-activity {
+    border-left: var(--rule);
+  }
+}
