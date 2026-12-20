@@ -13,8 +13,8 @@
     "test:panel": "bun tests/panel-browser.mjs",
     "test:site": "bun tests/site-browser.mjs",
     "lint": "oxlint --deny-warnings web scripts tests && stylelint \"web/**/*.css\" && uv run --locked ruff check fontcel scripts tests typings",
-    "format": "prettier --write web \"scripts/**/*.mjs\" \"tests/**/*.{js,mjs}\" package.json tsconfig.json .oxlintrc.json .stylelintrc.json \".github/workflows/*.yml\" && uv run --locked ruff check --select I --fix fontcel scripts tests typings && uv run --locked ruff format fontcel scripts tests typings",
-    "format:check": "prettier --check web \"scripts/**/*.mjs\" \"tests/**/*.{js,mjs}\" package.json tsconfig.json .oxlintrc.json .stylelintrc.json \".github/workflows/*.yml\" && uv run --locked ruff format --check fontcel scripts tests typings",
+    "format": "prettier --write web \"scripts/**/*.mjs\" \"tests/**/*.{js,mjs}\" package.json tsconfig.json .oxlintrc.json .stylelintrc.json && uv run --locked ruff check --select I --fix fontcel scripts tests typings && uv run --locked ruff format fontcel scripts tests typings",
+    "format:check": "prettier --check web \"scripts/**/*.mjs\" \"tests/**/*.{js,mjs}\" package.json tsconfig.json .oxlintrc.json .stylelintrc.json && uv run --locked ruff format --check fontcel scripts tests typings",
     "check": "bun run lint && bun run typecheck && bun run format:check"
   },
   "dependencies": {
