@@ -1,0 +1,17 @@
+{
+  "name": "fontcel-redirect",
+  "main": "web/redirect.mjs",
+  "compatibility_date": "2026-12-18",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "http://fontcel.com/*",
+      "zone_name": "fontcel.com"
+    },
+    {
+      "pattern": "www.fontcel.com",
+      "custom_domain": true
+    }
+  ]
+}

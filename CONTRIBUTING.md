@@ -86,6 +86,13 @@ curl -s https://fontcel.com/ | cmp - site/index.html && echo live
 
 Open the site once in a browser too. To go back, run `wrangler rollback --config wrangler.site.json`.
 
+A second Worker, `web/redirect.mjs`, sends `http://fontcel.com` and `www.fontcel.com` to `https://fontcel.com`. Deploy it only when that file or `wrangler.redirect.json` changes, then check that both addresses answer `301`:
+
+```sh
+wrangler deploy --config wrangler.redirect.json
+curl -sI http://fontcel.com/ https://www.fontcel.com/ | grep -iE '^(HTTP|location)'
+```
+
 ## Preparing a beta release
 
 1. Match the Python version in `pyproject.toml` and `fontcel/__init__.py` with its SemVer equivalent in `package.json`. Refresh the lockfile, README wheel URL and [release notes](docs/releases/v0.1.0b1.md). Name the notes file after the tag, for example `docs/releases/v0.1.0b1.md`.
