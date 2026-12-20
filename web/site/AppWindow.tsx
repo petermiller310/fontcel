@@ -1,20 +1,9 @@
-import {
-  AudioLines,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Code,
-  MessagesSquare,
-  Mic,
-  PanelLeft,
-  PanelRight,
-  Plus,
-} from "lucide-react";
+import { ArrowUp, Check, FileType, Plus } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { StudioSnapshot, StudioUnchanged } from "../bridge";
 import { ICON } from "../brand/identity";
 import type { ToolArguments } from "../model.generated";
-import type { AppName, Scene } from "./story";
+import type { AppName, Scene, Story } from "./story";
 import type { ReplayFrame } from "./studio-bridge";
 
 // Simplified drawings of the two desktop apps. Only the Studio pane is the real app.
@@ -24,73 +13,32 @@ const STUDIO = JSON.parse(
   document.getElementById("studio-page")?.textContent ?? '""',
 ) as string;
 
-/** Virtual desktop widths (> 960px) so the Studio shows its full wordmark and left glyph rail. */
-const STUDIO_WIDE_FULL = 1030;
-const STUDIO_WIDE_CLEAN = 980;
-/** Below this pane width, use Studio's single-column responsive layout with comfortable virtual height. */
+/** Above 960px the Studio shows its whole wordmark and the list of letters. */
+const STUDIO_WIDE = 980;
+/** In a narrow pane the Studio stacks itself, and needs this much room for it. */
 const STUDIO_NARROW = 560;
-const STUDIO_COMPACT_WIDTH = 460;
-const STUDIO_COMPACT_HEIGHT_FULL = 720;
-const STUDIO_COMPACT_HEIGHT_CLEAN = 540;
+const COMPACT_WIDTH = 460;
+const COMPACT_HEIGHT = 560;
 
-/** How long each line in the sidebar is, as a share of its width. */
-const MENU = [34, 46, 54, 62, 48, 40];
-const CHATS = [66, 78, 58, 88, 70, 46, 82, 60];
+export const APPS: Record<AppName, { name: string; place: string }> = {
+  claude: { name: "Claude", place: "Claude Desktop" },
+  codex: { name: "Codex", place: "Codex in ChatGPT Desktop" },
+};
 
 const FontcelIcon = () => (
   <svg className="app-fontcel" viewBox="0 0 512 512" aria-hidden="true">
     <path d="M0 0H512V512H0Z" />
-    <path d={ICON} />
+    <path fill="#fff" d={ICON} />
   </svg>
 );
 
-function Sidebar({ app }: { app: AppName }) {
-  return (
-    <div className="app-side" aria-hidden="true">
-      <div className="app-top">
-        <span className="app-lights">
-          <i />
-          <i />
-          <i />
-        </span>
-        <PanelLeft size={16} strokeWidth={1.75} />
-        {app === "claude" ? (
-          <span className="app-modes">
-            <MessagesSquare size={15} strokeWidth={1.75} />
-            <Code size={15} strokeWidth={1.75} />
-          </span>
-        ) : (
-          <span className="app-arrows">
-            <ChevronLeft size={16} strokeWidth={1.75} />
-            <ChevronRight size={16} strokeWidth={1.75} />
-          </span>
-        )}
-      </div>
-      {app === "chatgpt" && <strong>Codex</strong>}
-      <div className="app-lines app-menu">
-        {MENU.map((width, i) => (
-          <i key={i} style={{ width: `${width}%` }} />
-        ))}
-      </div>
-      <div className="app-lines">
-        {CHATS.map((width, i) => (
-          <i key={i} style={{ width: `${width}%` }} />
-        ))}
-      </div>
-      <div className="app-person">
-        <i />
-      </div>
-    </div>
-  );
-}
-
 interface AppWindowProps {
   app: AppName;
-  title: string;
-  prompt: string;
+  story: Story;
   scene: Scene;
-  initialPanels?: { inspector?: boolean; proof?: boolean };
-  /** Changes when the replay starts over, so the Studio does too. */
+  /** Not before the app has been looked at, because each one loads a Studio. */
+  loaded: boolean;
+  /** Changes when the session starts over, so the Studio does too. */
   run: number;
   answer: (
     args: ToolArguments["studio_state"],
@@ -100,126 +48,118 @@ interface AppWindowProps {
 /** A chat in one of the desktop apps, with the current Fontcel Studio beside it. */
 export function AppWindow({
   app,
-  title,
-  prompt,
+  story,
   scene,
-  initialPanels,
+  loaded,
   run,
   answer,
 }: AppWindowProps) {
-  const { typed, sent, ready, open, messages } = scene;
+  const { typed, sent, open, messages } = scene;
+  const { title, prompt, attached } = story;
   const logRef = useRef<HTMLDivElement | null>(null);
   const paneRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(1);
-  const studioWide =
-    initialPanels?.inspector === false ? STUDIO_WIDE_CLEAN : STUDIO_WIDE_FULL;
-  const compactHeight =
-    initialPanels?.proof === false
-      ? STUDIO_COMPACT_HEIGHT_CLEAN
-      : STUDIO_COMPACT_HEIGHT_FULL;
 
   // Only the chat scrolls, never the page around it.
   useLayoutEffect(() => {
     const log = logRef.current;
-    if (!log) return;
-    const toEnd = () => {
-      log.scrollTop = log.scrollHeight;
-    };
-    toEnd();
-    const observer = new ResizeObserver(toEnd);
-    observer.observe(log);
-    return () => observer.disconnect();
+    if (log) log.scrollTop = log.scrollHeight;
   }, [messages.length, sent]);
 
-  // Scale cleanly so desktop shows the full Studio and narrow viewports keep the canvas visible.
   useLayoutEffect(() => {
     const pane = paneRef.current;
     if (!pane) return;
     const fit = () => {
-      const width = pane.clientWidth;
-      const height = pane.clientHeight;
-      if (width >= STUDIO_NARROW) {
-        setScale(Math.min(1, width / studioWide));
-      } else {
-        const byWidth =
-          width > 0 ? Math.min(1, width / STUDIO_COMPACT_WIDTH) : 1;
-        const byHeight = height > 0 ? Math.min(1, height / compactHeight) : 1;
-        setScale(Math.min(1, byWidth, byHeight));
-      }
+      const { clientWidth: width, clientHeight: height } = pane;
+      if (!width || !height) return;
+      setScale(
+        width >= STUDIO_NARROW
+          ? Math.min(1, width / STUDIO_WIDE)
+          : Math.min(1, width / COMPACT_WIDTH, height / COMPACT_HEIGHT),
+      );
     };
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(pane);
     return () => observer.disconnect();
-  }, [studioWide, compactHeight]);
+  }, []);
+
+  const file = attached && (
+    <span className="chat-file">
+      <FileType size={15} strokeWidth={1.75} aria-hidden="true" />
+      {attached}
+    </span>
+  );
 
   return (
     <div
       className={`app app-${app}`}
-      data-open={open || undefined}
       data-sent={sent || undefined}
+      data-open={open || undefined}
     >
-      <Sidebar app={app} />
-      <div className="chat">
-        <div className="app-top">
-          <span className="app-title">{sent ? title : "New chat"}</span>
-          {!open && (
-            <PanelRight size={17} strokeWidth={1.75} aria-hidden="true" />
-          )}
-        </div>
-        <div
-          className="chat-log"
-          ref={logRef}
-          role="region"
-          aria-label="Chat"
-          tabIndex={0}
-        >
-          <div className="chat-lines">
-            {sent && <p className="chat-asked">{prompt}</p>}
+      <div className="app-bar">
+        <span className="app-lights" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
+        <span className="app-title">{sent ? title : "New chat"}</span>
+        <span className="app-place">{APPS[app].place}</span>
+      </div>
+      <div className="app-body">
+        <div className="chat">
+          <div
+            className="chat-log"
+            ref={logRef}
+            role="region"
+            aria-label={`Chat in ${APPS[app].name}`}
+            tabIndex={0}
+          >
+            {sent && (
+              <div className="chat-asked">
+                {file}
+                <p>{prompt}</p>
+              </div>
+            )}
             {messages.map(({ key, text, step, opens }) => (
               <p
                 key={key}
-                className={step ? "chat-step" : undefined}
+                className={step ? "chat-step" : "chat-said"}
                 data-step={step}
               >
                 {opens && <FontcelIcon />}
                 {step && !opens && (
                   <span className="chat-mark" aria-hidden="true">
-                    {step === "done" && <Check size={13} strokeWidth={2.5} />}
+                    {step === "done" && <Check size={14} strokeWidth={2.5} />}
                   </span>
                 )}
                 {text}
               </p>
             ))}
           </div>
-        </div>
-        <div className="chat-box" aria-hidden="true">
-          <p className={typed ? "chat-typed" : undefined}>
-            {typed || (app === "claude" ? "Reply" : "Do anything")}
-          </p>
-          <Plus size={18} strokeWidth={1.75} />
-          <Mic size={17} strokeWidth={1.75} />
-          <span className="chat-voice">
-            <AudioLines size={17} strokeWidth={1.75} />
-          </span>
-        </div>
-      </div>
-      <div className="beside" inert={!open}>
-        <div className="beside-fixed">
-          <div className="app-top">
-            <PanelRight size={17} strokeWidth={1.75} aria-hidden="true" />
+          <div className="chat-box" aria-hidden="true">
+            {!sent && file}
+            <p className={typed ? "chat-typed" : undefined}>
+              {typed ||
+                (app === "claude" ? "Reply to Claude" : "Ask for changes")}
+            </p>
+            <Plus size={18} strokeWidth={1.75} />
+            <span className="chat-send">
+              <ArrowUp size={16} strokeWidth={2.25} />
+            </span>
           </div>
-          <div className="app-pane" ref={paneRef}>
-            {ready && (
+        </div>
+        <div className="app-pane" inert={!open}>
+          <div className="app-pane-fixed" ref={paneRef}>
+            {loaded && (
               <iframe
                 key={run}
                 ref={(frame: ReplayFrame | null) => {
-                  if (frame) {
-                    frame.replayStudioState = answer;
-                    frame.replayInitialPanels = initialPanels;
-                  }
+                  if (!frame) return;
+                  frame.replayStudioState = answer;
+                  frame.replayInitialPanels = { inspector: false, proof: true };
                 }}
-                title={`Fontcel studio in ${app === "claude" ? "Claude" : "ChatGPT"}`}
+                title={`Fontcel studio in ${APPS[app].name}`}
                 srcDoc={STUDIO}
                 style={{
                   width: `${100 / scale}%`,

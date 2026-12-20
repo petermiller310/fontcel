@@ -48,7 +48,7 @@ export interface ReplayFrame extends HTMLIFrameElement {
 }
 
 export const embedded = true;
-export const pollMs = 200;
+export const pollMs = 90;
 export const initialFollowLatest = true;
 
 export function initialPanels(): { inspector?: boolean; proof?: boolean } {

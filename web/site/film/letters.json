@@ -1,0 +1,129 @@
+{
+  "letters": {
+    "F": {
+      "advance": 528,
+      "contours": [
+        [
+          [66, 730, 0, null, null, null, null],
+          [506, 730, 0, null, null, null, null],
+          [506, 624, 0, null, null, null, null],
+          [206, 624, 0, null, null, null, null],
+          [206, 420, 0, null, null, null, null],
+          [468, 420, 0, null, null, null, null],
+          [468, 316, 0, null, null, null, null],
+          [206, 316, 0, null, null, null, null],
+          [206, 0, 0, null, null, null, null],
+          [66, 0, 0, null, null, null, null]
+        ]
+      ]
+    },
+    "o": {
+      "advance": 598,
+      "contours": [
+        [
+          [299, 541, 1, 144, 541, 454, 541],
+          [564, 265, 1, 564, 421, 564, 109],
+          [299, -11, 1, 454, -11, 144, -11],
+          [34, 265, 1, 34, 109, 34, 421]
+        ],
+        [
+          [299, 462, 1, 224, 462, 374, 462],
+          [426, 265, 1, 426, 383, 426, 147],
+          [299, 68, 1, 374, 68, 224, 68],
+          [172, 265, 1, 172, 147, 172, 383]
+        ]
+      ]
+    },
+    "n": {
+      "advance": 602,
+      "contours": [
+        [
+          [62, 530, 0, null, null, null, null],
+          [184, 530, 0, null, null, null, null],
+          [192, 456, 0, null, null, 226, 506],
+          [360, 541, 1, 290, 541, 476, 541],
+          [542, 346, 1, 542, 464, null, null],
+          [542, 0, 0, null, null, null, null],
+          [404, 0, 0, null, null, null, null],
+          [404, 318, 1, null, null, 404, 396],
+          [310, 433, 1, 364, 433, 256, 433],
+          [200, 352, 0, 216, 400, null, null],
+          [200, 0, 0, null, null, null, null],
+          [62, 0, 0, null, null, null, null]
+        ]
+      ]
+    },
+    "t": {
+      "advance": 404,
+      "contours": [
+        [
+          [108, 672, 0, null, null, null, null],
+          [246, 694, 0, null, null, null, null],
+          [246, 530, 0, null, null, null, null],
+          [376, 530, 0, null, null, null, null],
+          [376, 444, 0, null, null, null, null],
+          [246, 444, 0, null, null, null, null],
+          [246, 164, 1, null, null, 246, 108],
+          [314, 78, 1, 270, 78, 338, 78],
+          [382, 90, 0, 362, 82, null, null],
+          [382, 8, 0, null, null, 356, -2],
+          [276, -11, 1, 316, -11, 164, -11],
+          [108, 142, 1, 108, 46, null, null],
+          [108, 444, 0, null, null, null, null],
+          [28, 444, 0, null, null, null, null],
+          [28, 530, 0, null, null, null, null],
+          [108, 530, 0, null, null, null, null]
+        ]
+      ]
+    },
+    "c": {
+      "advance": 552,
+      "contours": [
+        [
+          [298, 541, 1, 144, 541, 436, 541],
+          [530, 350, 0, 522, 466, null, null],
+          [396, 340, 0, null, null, 390, 416],
+          [300, 462, 1, 356, 462, 224, 462],
+          [172, 265, 1, 172, 381, 172, 149],
+          [300, 68, 1, 224, 68, 358, 68],
+          [397, 196, 0, 392, 118, null, null],
+          [531, 186, 0, null, null, 522, 66],
+          [298, -11, 1, 436, -11, 144, -11],
+          [34, 265, 1, 34, 109, 34, 421]
+        ]
+      ]
+    },
+    "e": {
+      "advance": 578,
+      "contours": [
+        [
+          [296, 541, 1, 142, 541, 452, 541],
+          [546, 262, 1, 546, 420, null, null],
+          [546, 226, 0, null, null, null, null],
+          [172, 226, 0, null, null, 176, 126],
+          [304, 68, 1, 230, 68, 356, 68],
+          [402, 156, 0, 390, 100, null, null],
+          [532, 136, 0, null, null, 508, 44],
+          [298, -11, 1, 424, -11, 140, -11],
+          [34, 262, 1, 34, 106, 34, 420]
+        ],
+        [
+          [172, 310, 0, null, null, 178, 408],
+          [294, 463, 1, 224, 463, 366, 463],
+          [410, 310, 0, 408, 408, null, null]
+        ]
+      ]
+    },
+    "l": {
+      "advance": 262,
+      "contours": [
+        [
+          [62, 742, 0, null, null, null, null],
+          [200, 742, 0, null, null, null, null],
+          [200, 0, 0, null, null, null, null],
+          [62, 0, 0, null, null, null, null]
+        ]
+      ]
+    }
+  }
+}

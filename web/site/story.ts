@@ -14,15 +14,10 @@ import type {
   VerticalMetrics,
 } from "../model.generated";
 import { glyphHorizontalBounds } from "../outlineOps";
-import franklinSession from "./franklin.json";
+import familySession from "./family.json";
+import wordSession from "./word.json";
 
-interface RecordedAction {
-  tool: string;
-  label: string | null;
-  author: string;
-  revision: number;
-  glyphs: string[];
-}
+// Two sessions, recorded with the real engine by scripts/record_site.py.
 
 type PackedPoint =
   | [x: number, y: number, smooth: number]
@@ -36,131 +31,198 @@ type PackedPoint =
       oy: number | null,
     ];
 type PackedContour = [role: number, points: PackedPoint[]];
-type PackedGlyph = [
+export type PackedGlyph = [
   id: string,
   char: string,
   advance: number,
   contours: PackedContour[],
 ];
 
-interface Recording {
+export interface Recording {
   project: string;
   units_per_em: number;
   vertical: VerticalMetrics;
   face_info: Partial<FaceInfo>;
   preview: string;
+  critique: Pick<CritiqueReport, "stem_metrics" | "overshoot" | "counts">;
+  exported: { filename: string; size: number };
   base_glyphs: PackedGlyph[];
-  actions: RecordedAction[];
-  saves: Array<{ revision: number; changed: PackedGlyph[]; otf: string }>;
+  actions: Array<{ label: string; revision: number; glyphs: string[] }>;
+  saves: Array<{
+    revision: number;
+    changed: PackedGlyph[];
+    score: number;
+    otf: string;
+  }>;
 }
 
 interface Step {
   at: number;
   until: number;
-  /** Which recorded action this is. Opening the studio is not one of them. */
-  action?: number;
   doing: string;
   did: string;
+  /** Opening Fontcel, which the apps show with Fontcel's icon. */
+  opens?: boolean;
 }
 type Beat = Step | { at: number; say: string };
+
+/** The three things a session is made of, and when each of them starts. */
+export type Chapters = [ask: number, draw: number, save: number];
 
 export interface Story {
   recording: Recording;
   title: string;
   prompt: string;
+  /** A font file that goes along with the request. */
+  attached?: string;
   typing: [from: number, to: number];
   sent: number;
-  /** When the project is there, so the studio has something to show. */
-  ready: number;
   /** When the assistant has opened Fontcel. */
   open: number;
-  initialPanels?: { inspector?: boolean; proof?: boolean };
+  chapters: Chapters;
   beats: Beat[];
-  /** After the last words, and long enough for the studio to come to rest. */
+  /** When each recorded action is saved. */
+  saves: number[];
+  /** After the last words, and long enough to read them. */
   end: number;
 }
 
-const FRANKLIN_STORY: Story = {
-  title: "Franklin Sans",
-  prompt:
-    "Review Franklin Sans and refine the trickiest glyphs — balance R, open a, tune the g loop, and smooth S across the 67-glyph set.",
-  typing: [0, 0] as [number, number],
-  sent: 0,
-  ready: 0,
-  open: 0,
-  initialPanels: { inspector: false, proof: false },
-  recording: franklinSession as unknown as Recording,
-  beats: [
+const WORD = wordSession as unknown as Recording;
+const FAMILY = familySession as unknown as Recording;
+export const BEFORE_AND_AFTER = FAMILY;
+
+const kilobytes = ({ exported }: Recording) =>
+  `${(exported.size / 1000).toFixed(1)} KB`;
+
+/** Seven letters from nothing: the points first, and then their handles. */
+function wordStory(): Story {
+  const opened = 2000;
+  const beats: Beat[] = [
     {
-      at: -3,
-      until: -2,
-      action: 0,
-      doing: "Setting up Franklin Sans",
-      did: "Set up Franklin Sans (67 glyphs)",
-    },
-    {
-      at: -2,
-      until: -1,
+      at: 1550,
+      until: opened,
       doing: "Opening Fontcel",
       did: "Opened Fontcel",
+      opens: true,
+    },
+  ];
+  const saves: number[] = [];
+  let at = opened + 150;
+  for (const letter of "Fontcel") {
+    const curved = letter !== "F" && letter !== "l";
+    const from = at;
+    if (curved) {
+      saves.push(at + 180);
+      at += 340;
+    }
+    saves.push(at + 200);
+    at += 380;
+    beats.push({
+      at: from,
+      until: at - 60,
+      doing: `Drawing ${letter}`,
+      did: `Drew ${letter}`,
+    });
+  }
+  saves.push(at + 260);
+  beats.push({
+    at,
+    until: at + 320,
+    doing: "Kerning the word",
+    did: "Kerned the word",
+  });
+  const exports = at + 900;
+  beats.push(
+    {
+      at: exports,
+      until: exports + 500,
+      doing: "Exporting OTF",
+      did: `Exported ${WORD.exported.filename}`,
     },
     {
-      at: -1,
-      until: 0,
-      action: 1,
-      doing: "Drawing A–Z, a–z, 0–9",
-      did: "Drew A–Z, a–z, 0–9",
+      at: exports + 800,
+      say: `Seven letters, 72 points. The font is ${kilobytes(WORD)}.`,
+    },
+  );
+  return {
+    title: "Walking letters",
+    prompt:
+      "Draw the letters of Fontcel. Bold grotesque, with as few points as you can.",
+    typing: [150, 1200],
+    sent: 1400,
+    open: opened,
+    chapters: [0, opened, exports],
+    recording: WORD,
+    beats,
+    saves,
+    end: exports + 3400,
+  };
+}
+
+/** A whole font from Regular to Black. */
+function familyStory(): Story {
+  const opened = 2000;
+  const beats: Beat[] = [
+    {
+      at: 1550,
+      until: opened,
+      doing: "Opening Fontcel",
+      did: "Opened Fontcel",
+      opens: true,
+    },
+  ];
+  const saves: number[] = [];
+  let at = opened + 500;
+  for (const [what, time] of [
+    ["R", 620],
+    ["a", 620],
+    ["g", 620],
+    ["S", 620],
+    ["the capitals", 900],
+    ["the lowercase", 900],
+    ["the figures", 800],
+  ] as const) {
+    saves.push(at + time - 220);
+    beats.push({
+      at,
+      until: at + time - 80,
+      doing: `Redrawing ${what}`,
+      did: `Redrew ${what}`,
+    });
+    at += time;
+  }
+  const exports = at + 500;
+  beats.push(
+    {
+      at: exports,
+      until: exports + 500,
+      doing: "Exporting OTF",
+      did: `Exported ${FAMILY.exported.filename}`,
     },
     {
-      at: 0,
-      until: 1300,
-      action: 2,
-      doing: "Balancing R proportions and leg",
-      did: "Balanced R proportions and leg",
+      at: exports + 800,
+      say: `All 62 characters are in Black. Compare r${FAMILY.saves[0].revision} with r${FAMILY.saves.at(-1)?.revision} to see every change.`,
     },
-    {
-      at: 2000,
-      until: 3400,
-      action: 3,
-      doing: "Opening a counter and bowl",
-      did: "Opened a counter and bowl",
-    },
-    {
-      at: 4000,
-      say: "R and a feel balanced. Next I’ll open the lower loop of g and smooth S.",
-    },
-    {
-      at: 4700,
-      until: 6300,
-      action: 4,
-      doing: "Rebalancing g lower loop",
-      did: "Rebalanced g lower loop",
-    },
-    {
-      at: 7000,
-      until: 8500,
-      action: 5,
-      doing: "Smoothing S spine and terminals",
-      did: "Smoothed S spine and terminals",
-    },
-    {
-      at: 9200,
-      until: 10800,
-      action: 6,
-      doing: "Polishing g loop and sidebearings",
-      did: "Polished g loop and sidebearings",
-    },
-    {
-      at: 11400,
-      say: "Refined R, a, g, and S across the 67-glyph set and balanced spacing.",
-    },
-  ],
-  end: 13500,
-};
+  );
+  return {
+    title: "Franklin Sans",
+    prompt:
+      "Take this from Regular to Black. Start with R, a, g and S, then do the rest.",
+    attached: "FranklinSans-Regular.otf",
+    typing: [150, 1200],
+    sent: 1400,
+    open: opened,
+    chapters: [0, opened, exports],
+    recording: FAMILY,
+    beats,
+    saves,
+    end: exports + 3400,
+  };
+}
 
 export const STORIES = {
-  claude: FRANKLIN_STORY,
-  chatgpt: FRANKLIN_STORY,
+  claude: wordStory(),
+  codex: familyStory(),
 } satisfies Record<string, Story>;
 
 export type AppName = keyof typeof STORIES;
@@ -170,14 +232,12 @@ export interface Message {
   text: string;
   /** Missing for words, and set for something the assistant did. */
   step?: "running" | "done";
-  /** Set for opening Fontcel, which the apps show with Fontcel's icon. */
   opens?: boolean;
 }
 
 export interface Scene {
   typed: string;
   sent: boolean;
-  ready: boolean;
   open: boolean;
   messages: Message[];
 }
@@ -185,14 +245,12 @@ export interface Scene {
 /** The app at one moment. The embedded Studio reads the same moment via `studioAt`. */
 export function sceneAt(story: Story, ms: number): Scene {
   const { prompt, typing } = story;
-  const span = typing[1] - typing[0];
-  const share = span > 0 ? (ms - typing[0]) / span : 1;
+  const share = (ms - typing[0]) / (typing[1] - typing[0]);
   const letters = Math.round(Math.min(1, Math.max(0, share)) * prompt.length);
   const sent = ms >= story.sent;
   return {
     typed: sent ? "" : prompt.slice(0, letters),
     sent,
-    ready: ms >= story.ready,
     open: ms >= story.open,
     messages: story.beats
       .filter(({ at }) => ms >= at)
@@ -204,7 +262,7 @@ export function sceneAt(story: Story, ms: number): Scene {
           key,
           text: running ? beat.doing : beat.did,
           step: running ? "running" : "done",
-          opens: beat.action === undefined,
+          opens: beat.opens,
         };
       }),
   };
@@ -249,24 +307,6 @@ function unpackGlyph([id, char, advance, packedContours]: PackedGlyph): Glyph {
   };
 }
 
-function proofTextFor(glyphs: Glyph[], preferred: string): string {
-  const drawn = new Set(
-    glyphs
-      .filter((g) => g.contours.length + g.components.length > 0 && g.char)
-      .map((g) => g.char),
-  );
-  if (preferred && [...preferred].every((ch) => ch === " " || drawn.has(ch))) {
-    return preferred;
-  }
-  if (drawn.has("H") && drawn.has("O") && drawn.has("n") && drawn.has("o")) {
-    return "HOno noon HnOn";
-  }
-  if (drawn.has("H") && drawn.has("O") && drawn.has("n")) return "HOn HnOn";
-  if (drawn.has("H") && drawn.has("O")) return "HOHO OH";
-  if (drawn.has("H")) return "HHH";
-  return "HOno";
-}
-
 interface CachedRevision {
   family: Family;
   bearings: Record<string, [number | null, number | null]>;
@@ -300,7 +340,9 @@ function resolveRevision(
   const hit = byRev.get(revision);
   if (hit) return hit;
 
-  const glyphs = recording.base_glyphs.map(unpackGlyph);
+  const glyphs = recording.base_glyphs
+    .filter(([, char]) => char.trim())
+    .map(unpackGlyph);
   const indexById = new Map(glyphs.map((g, i) => [g.id, i]));
   let otf = recording.saves[0]?.otf ?? "";
   for (const save of recording.saves) {
@@ -346,7 +388,7 @@ function resolveRevision(
     color_palettes: [],
     repertoire: [],
     proof_features: { kern: true, liga: true, mark: true, mkmk: true },
-    preview: proofTextFor(glyphs, recording.preview),
+    preview: recording.preview,
   };
   const built: CachedRevision = {
     family,
@@ -357,29 +399,6 @@ function resolveRevision(
   return built;
 }
 
-function critiqueFor(family: Family, revision: number): CritiqueReport {
-  const drawnCount = family.glyphs.filter(
-    (g) => g.contours.length + g.components.length > 0,
-  ).length;
-  const score = drawnCount === 0 ? 100 : revision >= 5 ? 96 : 89;
-  return {
-    score,
-    counts: { high: 0, medium: 0, low: 0 },
-    stem_metrics: {
-      uppercase_vertical_median: drawnCount > 0 ? 148 : null,
-      lowercase_vertical_median: drawnCount >= 3 ? 130 : null,
-      horizontal_bar_median: drawnCount > 0 ? 108 : null,
-      contrast_ratio: drawnCount > 0 ? 0.74 : null,
-    },
-    overshoot: {
-      cap_top_overshoot: drawnCount >= 2 ? 10 : null,
-      x_top_overshoot: drawnCount >= 4 ? 10 : null,
-      baseline_overshoot: drawnCount >= 2 ? 10 : null,
-    },
-    top_issues: [],
-  };
-}
-
 /** What Fontcel's studio_state would return at this moment of the replay. */
 export function studioAt(
   story: Story,
@@ -387,25 +406,19 @@ export function studioAt(
   began: number,
   args: ToolArguments["studio_state"],
 ): StudioSnapshot | StudioUnchanged {
-  const { project, actions } = story.recording;
-  const seconds = (at: number) => (began + Math.max(0, at)) / 1000;
-  const completed: ActivityEntry[] = [];
-  for (const beat of story.beats) {
-    if (!("until" in beat) || beat.action === undefined || ms < beat.until) {
-      continue;
-    }
-    const recorded = actions[beat.action];
-    if (!recorded.label) continue;
-    completed.push({
-      revision: recorded.revision,
-      label: recorded.label,
-      author: recorded.author,
-      at: seconds(beat.until),
-      glyphs: recorded.glyphs,
-    });
-  }
+  const { recording } = story;
+  const { project, actions, saves } = recording;
+  const completed: ActivityEntry[] = actions
+    .slice(0, story.saves.filter((at) => ms >= at).length)
+    .map(({ revision, label, glyphs }, i) => ({
+      revision,
+      label,
+      author: "Assistant",
+      at: (began + story.saves[i]) / 1000,
+      glyphs,
+    }));
 
-  const revision = completed.at(-1)?.revision ?? 0;
+  const revision = completed.at(-1)?.revision ?? saves[0].revision;
   if (args.since_sequence === revision) {
     return {
       unchanged: true,
@@ -415,8 +428,9 @@ export function studioAt(
     };
   }
 
-  const resolved = resolveRevision(story.recording, revision);
+  const resolved = resolveRevision(recording, revision);
   const activity = completed.toReversed();
+  const saved = saves.find((save) => save.revision === revision) ?? saves[0];
   return {
     unchanged: false,
     project_id: PROJECT_ID,
@@ -438,7 +452,7 @@ export function studioAt(
     font_otf_base64: resolved.otf,
     font_build_error: null,
     font_features: [],
-    critique: critiqueFor(resolved.family, revision),
+    critique: { ...recording.critique, score: saved.score, top_issues: [] },
     activity,
   };
 }

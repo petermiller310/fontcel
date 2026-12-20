@@ -39,8 +39,8 @@ const compactBrandMasters = {
 };
 
 // Emit `.woff` imports as an in-memory Uint8Array (used by web/panel/panel.tsx
-// because sandboxed hosts may refuse data: font URLs) and `.png` imports as
-// inline data URLs (Bun 1.4.5's built-in `dataurl` loader emits empty strings
+// because sandboxed hosts may refuse data: font URLs) and `.png` and `.webp`
+// imports as inline data URLs (Bun 1.4.5's built-in `dataurl` loader emits empty strings
 // for `.png` when bundling in memory without `outdir`).
 const inlineAssets = {
   name: "inline-assets",
@@ -58,12 +58,12 @@ const inlineAssets = {
         loader: "js",
       };
     });
-    onLoad({ filter: /\.png$/ }, async (args) => {
+    onLoad({ filter: /\.(png|webp)$/ }, async (args) => {
       const b64 = Buffer.from(await Bun.file(args.path).arrayBuffer()).toString(
         "base64",
       );
       return {
-        contents: `export default ${JSON.stringify("data:image/png;base64," + b64)};`,
+        contents: `export default ${JSON.stringify(`data:image/${path.extname(args.path).slice(1)};base64,${b64}`)};`,
         loader: "js",
       };
     });
