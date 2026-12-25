@@ -235,9 +235,15 @@ def apply_calt_shuffler(
     block = build_calt_shuffler(
         family, suffixes=suffixes, window=window, feature_tag=feature_tag
     )
+    splice_features(family, f"shuffler:{feature_tag}", block)
+    return block
+
+
+def splice_features(family: Family, label: str, block: str) -> None:
+    """Add a labelled block to `features_fea`, or replace the one with that label."""
     existing = family.features_fea.strip()
-    marker_start = f"# fontcel:shuffler:{feature_tag}:start"
-    marker_end = f"# fontcel:shuffler:{feature_tag}:end"
+    marker_start = f"# fontcel:{label}:start"
+    marker_end = f"# fontcel:{label}:end"
     wrapped = f"{marker_start}\n{block.strip()}\n{marker_end}"
     if marker_start in existing and marker_end in existing:
         before = existing[: existing.index(marker_start)].rstrip()
@@ -248,4 +254,3 @@ def apply_calt_shuffler(
     else:
         combined = wrapped
     family.features_fea = combined + "\n"
-    return block

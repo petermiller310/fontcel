@@ -18,6 +18,7 @@ from . import critique, path_tools, precision, structure
 from .drawing import bearings, bounds, resolved
 from .font import (
     ShapingFont,
+    compiled_feature_tags,
     font_bytes,
     proof_row,
     proof_size,
@@ -817,9 +818,21 @@ def specimen_sheet(
     characters: str | None = None,
     text: str | None = None,
     otf_bytes: bytes | None = None,
+    features: dict[str, bool] | None = None,
 ) -> tuple[bytes, dict[str, Any]]:
     data = otf_bytes if otf_bytes is not None else font_bytes(family)
     shaper = ShapingFont(family, data)
+    if features:
+        available = compiled_feature_tags(data)
+        if unknown := sorted(set(features).difference(available)):
+            raise ValueError(
+                f"This font has no {', '.join(unknown)} feature. "
+                f"It has: {', '.join(available) or 'none'}."
+            )
+        settings = shaper.features
+        shaper.features = settings.model_copy(
+            update={"extra": {**settings.extra, **features}}
+        )
     if mode == "spacing" and text and not characters:
         return _spacing_comparison(shaper, text)
     avail = {g.char for g in family.glyphs if g.char}

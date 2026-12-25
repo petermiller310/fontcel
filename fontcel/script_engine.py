@@ -21,6 +21,7 @@ from . import (
     catalog,
     curve_fit,
     edits,
+    interpolation,
     masters,
     path_tools,
     precision,
@@ -352,9 +353,19 @@ class GlyphBuilder:
 
     @property
     def contours(self) -> list[dict[str, Any]]:
-        """The current contours as dicts (`id`, `role`, `points`), accepted by boolean()."""
+        """The current contours as dicts, accepted by boolean().
+
+        `points` can go straight back into contour(). `point_ids` run alongside it.
+        """
         return [
-            {"id": c.id, "role": c.role, "points": len(c.points)}
+            {
+                "id": c.id,
+                "role": c.role,
+                "points": [
+                    (p.x, p.y, p.incoming, p.outgoing, p.smooth) for p in c.points
+                ],
+                "point_ids": [p.id for p in c.points],
+            }
             for c in self._g.contours
         ]
 
@@ -490,6 +501,7 @@ class GlyphBuilder:
         flip_y: bool = False,
         scale_x: float = 1.0,
         scale_y: float = 1.0,
+        origin: tuple[float, float] | None = None,
     ) -> list[str]:
         src = next(
             (g for g in self._f.glyphs if g.char == char_or_id or g.id == char_or_id),
@@ -502,7 +514,7 @@ class GlyphBuilder:
             (-abs(scale_y) if flip_y else scale_y),
         )
         box = bounds(src)
-        cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        cx, cy = origin or ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
         ids: list[str] = []
         for orig in src.contours:
             copy = orig.model_copy(deep=True)
@@ -696,6 +708,7 @@ class GlyphBuilder:
         delta: float,
         contour: str | None = None,
         join: str = "round",
+        keep_points: bool = False,
     ) -> GlyphBuilder:
         valid_join = _choice(join, ("round", "miter", "bevel"), "offset join")
         path_tools.offset_path(
@@ -706,6 +719,7 @@ class GlyphBuilder:
                 contour=contour,
                 delta=float(delta),
                 join=valid_join,
+                keep_points=bool(keep_points),
             ),
         )
         return self
@@ -731,9 +745,9 @@ class GlyphBuilder:
     def component(
         self,
         source: str,
-        *,
         x: float = 0,
         y: float = 0,
+        *,
         xx: float = 1.0,
         xy: float = 0.0,
         yx: float = 0.0,
@@ -950,6 +964,19 @@ class FontBuilderAPI:
         if not 16 <= val <= 16384:
             raise ValueError("units_per_em must be between 16 and 16384.")
         self._f.units_per_em = val
+
+    @property
+    def features(self) -> str:
+        """The feature code set so far, without the features Fontcel adds itself."""
+        return self._f.features_fea
+
+    def add_features(self, fea: str, name: str = "custom") -> None:
+        """Add feature code and keep the rest. The same name replaces its last block."""
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name):
+            raise ValueError(
+                "add_features() needs a name of letters, digits, '-' or '_'."
+            )
+        auto_features.splice_features(self._f, f"block:{name}", str(fea))
 
     def set_features(
         self,
@@ -1370,7 +1397,9 @@ ALLOWED: dict[type, frozenset[str]] = {
             "set_metrics",
             "set_info",
             "set_preview",
+            "features",
             "set_features",
+            "add_features",
             "build_calt_shuffler",
             "set_axes",
             "set_instances",
@@ -1410,22 +1439,27 @@ def _run_interpret(
         },
         seconds=seconds,
     )
+    features_before = working.features_fea
     runner.run(source)
-    for (mid, gid), proxy in api.master_proxies.items():
-        if proxy.contours:
-            precision.clean_contours(
-                proxy, list(proxy.contours), extrema=False, degenerates=True
-            )
-        base = by_id(working.glyphs, gid)
-        by_id(working.masters, mid).drawings[gid] = sources.align_to_base(
-            base, sources.capture(proxy)
-        )
     for gid in api.touched:
         g = by_id(working.glyphs, gid)
         if g.contours and api._before_contours.get(gid) != g.model_dump_json():
             precision.clean_contours(
                 g, list(g.contours), extrema=False, degenerates=True
             )
+    for (mid, gid), proxy in api.master_proxies.items():
+        if proxy.contours:
+            precision.clean_contours(
+                proxy, list(proxy.contours), extrema=False, degenerates=True
+            )
+        base = by_id(working.glyphs, gid)
+        drawing = sources.align_to_base(base, sources.capture(proxy))
+        if not masters.issues(base, drawing):
+            # Sharing IDs only says the counts agree. Line the points up too.
+            interpolation.unscramble(base, drawing)
+        by_id(working.masters, mid).drawings[gid] = drawing
+    if working.features_fea != features_before:
+        validate_fea(working)
     raw = working.model_dump_json()
     validated = Family.model_validate_json(raw)
     return raw, validated, api.touched, runner.printed

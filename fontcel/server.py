@@ -32,6 +32,7 @@ from . import (
     diff,
     edits,
     foreign,
+    interpolation,
     live,
     masters,
     panel,
@@ -682,8 +683,9 @@ def read_font(
     weights: Annotated[list[int], Field(max_length=8)] | None = None,
     location: dict[str, float] | None = None,
     compact: bool = False,
+    features: bool = False,
 ) -> dict[str, Any]:
-    """Inspect a project. Use compact=true for summary without glyph lists, glyph_id for raw outlines, or characters/pairs/weights/location for scoped metrics and compatibility."""
+    """Inspect a project. Use compact=true for summary without glyph lists, features=true for FEA, glyph_id for raw outlines, or characters/pairs/weights/location for scoped metrics and compatibility."""
     project = store.read_document(project_id)
     f = masters.instance_at(project.family, location) if location else project.family
     if glyph_id is not None:
@@ -737,6 +739,9 @@ def read_font(
             "preview": f.preview,
             "masters": master_rows,
         }
+        if features:
+            base["features_fea"] = project.family.features_fea
+            base["languagesystems"] = project.family.languagesystems
         if f.axes:
             base["axes"] = [a.model_dump() for a in f.axes]
         if project.family.instances:
@@ -784,7 +789,10 @@ def read_font(
         if g.anchors:
             row["anchors"] = [a.model_dump() for a in g.anchors]
         if weights:
-            row["master_issues"] = masters.compatibility(f, g.id)
+            row["master_issues"] = [
+                *masters.compatibility(f, g.id),
+                *interpolation.scrambled_glyphs(f, g.id),
+            ]
             weight_rows: dict[str, Any] = {}
             for w in weights:
                 try:
@@ -800,7 +808,10 @@ def read_font(
         scoped_glyphs.append(row)
     scoped["glyphs"] = scoped_glyphs
     if weights and not characters:
-        scoped["master_issues"] = masters.compatibility(f)
+        scoped["master_issues"] = [
+            *masters.compatibility(f),
+            *interpolation.scrambled_glyphs(f),
+        ]
     if pairs:
         scoped["pairs"] = {
             p: {
@@ -813,6 +824,33 @@ def read_font(
             if len(p) == 2 and p[0] in by_char and p[1] in by_char
         }
     return scoped
+
+
+def _master_warnings(after: Family, touched: Sequence[str]) -> list[str]:
+    """What this change left for the other weights, before an export trips on it."""
+    glyphs: dict[tuple[str, str], list[str]] = {}
+    names = {m.id: m.name for m in after.masters}
+    scope = set(touched) if len(touched) < len(after.glyphs) else None
+    rows = [*masters.compatibility(after), *interpolation.scrambled_glyphs(after)]
+    for row in rows:
+        if scope is None or row["glyph"] in scope:
+            found = glyphs.setdefault((row["master"], row["reason"]), [])
+            if row["glyph"] not in found:
+                found.append(row["glyph"])
+    if not glyphs:
+        return []
+    lines = []
+    for (master, reason), ids in list(glyphs.items())[:6]:
+        more = f" (+{len(ids) - 8} more)" if len(ids) > 8 else ""
+        lines.append(
+            f"Master {names[master]!r} no longer matches Regular in {reason}: "
+            f"{', '.join(ids[:8])}{more}."
+        )
+    lines[-1] += (
+        " Redraw them there, or run font.fix_compatibility() to line up points and "
+        "copy missing anchors from Regular."
+    )
+    return lines
 
 
 def _emptied_glyph_warnings(
@@ -882,7 +920,10 @@ def run_glyph_script(
         }
         if printed:
             meta["printed"] = printed
-        warnings = _emptied_glyph_warnings(before, after, touched)
+        warnings = [
+            *_emptied_glyph_warnings(before, after, touched),
+            *_master_warnings(after, touched),
+        ]
         if warnings:
             meta["warnings"] = warnings
         return prepared, meta
@@ -1123,12 +1164,15 @@ def render_specimen(
     glyph_ids: Annotated[list[GlyphRef], Field(min_length=1, max_length=256)]
     | None = None,
     review_status: GlyphStatus | None = None,
+    features: Annotated[dict[str, bool], Field(max_length=32)] | None = None,
 ) -> CallToolResult:
-    """Render specimen PNG: review (28/page, filter by characters or glyph_ids and review_status), full (chart + light/dark text), spacing (text compares kern off/on, characters shows controls), text, or reference overlay. Optional weight/location."""
+    """Render specimen PNG: review (28/page, filter by characters or glyph_ids and review_status), full (chart + light/dark text), spacing (text compares kern off/on, characters shows controls), text, or reference overlay. Optional weight/location. features={'dlig': true} sets OpenType features outside review."""
     if mode != "review" and (glyph_ids is not None or review_status is not None):
         raise ValueError("glyph_ids and review_status require mode='review'.")
     if glyph_ids is not None and characters is not None:
         raise ValueError("Choose either characters or glyph_ids for review.")
+    if features and mode in ("review", "reference"):
+        raise ValueError("features needs mode='text', 'spacing' or 'full'.")
     project = store.read_document(project_id)
     family, otf = _family_for_instance(project, weight, location)
     if mode == "reference":
@@ -1156,7 +1200,12 @@ def render_specimen(
         )
     else:
         png, info = proofing.specimen_sheet(
-            family, mode=mode, characters=characters, text=text, otf_bytes=otf
+            family,
+            mode=mode,
+            characters=characters,
+            text=text,
+            otf_bytes=otf,
+            features=features,
         )
     meta = {"revision": project.revision, **info}
     if weight is not None:

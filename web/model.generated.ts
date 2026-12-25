@@ -645,6 +645,7 @@ export interface InputOffsetPath {
   delta: number;
   contour?: string | null;
   join?: "round" | "miter" | "bevel";
+  keep_points?: boolean;
   source?: string | null;
 }
 
@@ -1069,6 +1070,7 @@ export interface ToolArguments {
     weights?: Array<number> | null;
     location?: Record<string, number> | null;
     compact?: boolean;
+    features?: boolean;
   };
   read_guide: {
     topic?: "workflow" | "drawing" | "several-agents" | "operations";
@@ -1096,6 +1098,7 @@ export interface ToolArguments {
     cols?: number | null;
     glyph_ids?: Array<string> | null;
     review_status?: "draft" | "review" | "approved" | null;
+    features?: Record<string, boolean> | null;
   };
   run_glyph_script: {
     project_id: string;

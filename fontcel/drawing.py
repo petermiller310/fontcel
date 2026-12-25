@@ -526,6 +526,35 @@ def combined_ink_path(contours: Sequence[Contour]) -> pathops.Path:
     return ink
 
 
+def _cutters(chosen: Sequence[Contour]) -> list[list[Contour]]:
+    """Group each counter with the outline just before it that it is a hole in.
+
+    `copy_from` and `ring` list an outline and then its counters, so cutting with
+    a copied O keeps the O open. A counter that no earlier outline surrounds is
+    a shape of its own and cuts solid.
+    """
+    groups: list[list[Contour]] = []
+    for contour in chosen:
+        if contour.role == "counter":
+            shape = solid_path([contour])
+            area = abs(shape.area)
+            owner = next(
+                (
+                    group
+                    for group in reversed(groups)
+                    if group[0].role == "outline"
+                    and abs((around := solid_path([group[0]])).area) > area > 0
+                    and _overlap(shape, around) > 0.9 * area
+                ),
+                None,
+            )
+            if owner is not None:
+                owner.append(contour)
+                continue
+        groups.append([contour])
+    return groups
+
+
 def boolean(g: Drawing, op: BooleanOp) -> dict[str, str | None]:
     """Combine contours. Returns where each contour ID that disappeared went."""
     label = g.id if isinstance(g, Glyph) else op.glyph
@@ -576,8 +605,9 @@ def boolean(g: Drawing, op: BooleanOp) -> dict[str, str | None]:
             "intersect": pathops.PathOp.INTERSECTION,
             "xor": pathops.PathOp.XOR,
         }[op.action]
-        for other in chosen[1:]:
-            base = pathops.op(base, solid_path([other]), operation)
+        for cutter in _cutters(chosen[1:]):
+            shape = combined_ink_path(cutter) if len(cutter) > 1 else solid_path(cutter)
+            base = pathops.op(base, shape, operation)
         out = base
     result = path_contours(out, consumed)
     if hole:

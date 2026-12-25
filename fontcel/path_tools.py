@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from math import atan2, degrees, hypot, sqrt
 
 import pathops
@@ -19,6 +19,7 @@ from .drawing import (
     mark_smooth,
     path_contours,
     reverse_points,
+    solid_path,
 )
 from .errors import NothingToDo
 from .geometry_types import XY, Drawing
@@ -381,6 +382,141 @@ def knife_cut(glyph: Drawing, op: KnifeCut) -> None:
     glyph.contours = open_kept + pieces
 
 
+_MITER_LIMIT = 4.0
+
+
+def _offset_ring(
+    ring: list[XY], delta: float, *, clip: bool
+) -> list[tuple[float, float]] | None:
+    """Move every edge of a counterclockwise polygon outward and meet at corners.
+
+    Repeated points move together. Returns None at a corner sharper than the
+    miter limit, unless `clip` holds the corner at that limit.
+    """
+    n = len(ring)
+    normals: list[XY] = []
+    for i, (x0, y0) in enumerate(ring):
+        x1, y1 = next(
+            (p for k in range(1, n) if (p := ring[(i + k) % n]) != (x0, y0)), (x0, y0)
+        )
+        length = hypot(x1 - x0, y1 - y0)
+        if not length:
+            return None
+        normals.append(((y1 - y0) / length, (x0 - x1) / length))
+    out: list[tuple[float, float]] = []
+    for i, (x, y) in enumerate(ring):
+        k = i - 1
+        while ring[k] == (x, y):
+            k -= 1
+        (ax, ay), (bx, by) = normals[k], normals[i]
+        sx, sy = ax + bx, ay + by
+        half = hypot(sx, sy) / 2
+        grows = (ax * by - ay * bx) * delta > 0
+        if grows and half < 1 / _MITER_LIMIT:
+            if not clip:
+                return None
+            half = 1 / _MITER_LIMIT
+        half = max(half, 1e-3)
+        size = delta / (2 * half * half)
+        out.append((x + sx * size, y + sy * size))
+    return out
+
+
+def _offset_points(
+    targets: Sequence[Contour], ink: pathops.Path, op: OffsetPath
+) -> list[list[Point]] | None:
+    """Offset without adding, dropping or reordering points, or None if it can't.
+
+    Handles move with the edges of their control polygon, so tangents hold and
+    two weights offset from one drawing still match. Curves are close rather than
+    exact, so they only take this path when keep_points asks for it.
+    """
+    curved = any(p.incoming or p.outgoing for c in targets for p in c.points)
+    if any(c.curve_type != "cubic" or len(c.points) < 3 for c in targets) or (
+        curved and not op.keep_points
+    ):
+        return None
+    if len(list(ink.contours)) != len(targets):
+        return None
+    result: list[list[Point]] = []
+    for contour in targets:
+        area = contour_area(contour)
+        if not area:
+            return None
+        ring: list[XY] = []
+        for p in contour.points:
+            ring += [h for h in (p.incoming, (p.x, p.y), p.outgoing) if h]
+        turned = ring if area > 0 else ring[::-1]
+        outward = op.delta if contour.role == "outline" else -op.delta
+        moved = _offset_ring(turned, outward, clip=op.keep_points)
+        if moved is None or _folds(turned, moved):
+            return None
+        places = iter(moved if area > 0 else moved[::-1])
+        points = []
+        for p in contour.points:
+            spots = [
+                None if at is None else tuple(round(v) for v in next(places))
+                for at in (p.incoming, (p.x, p.y), p.outgoing)
+            ]
+            x, y = spots[1] or (p.x, p.y)
+            points.append(
+                p.model_copy(
+                    update={"x": x, "y": y, "incoming": spots[0], "outgoing": spots[2]}
+                )
+            )
+        shape = contour.model_copy(update={"points": points})
+        solid = solid_path([shape])
+        after = abs(contour_area(shape))
+        if (
+            len(list(solid.contours)) != 1
+            or abs(abs(solid.area) - after) > 0.01 * after + 4
+        ):
+            return None
+        result.append(points)
+    return result
+
+
+def _folds(before: Sequence[XY], after: Sequence[XY]) -> bool:
+    """Whether any edge turned around, which means the offset ate it."""
+    n = len(before)
+    for i in range(n):
+        j = (i + 1) % n
+        ax, ay = before[j][0] - before[i][0], before[j][1] - before[i][1]
+        bx, by = after[j][0] - after[i][0], after[j][1] - after[i][1]
+        if (ax or ay) and ax * bx + ay * by <= 0:
+            return True
+    return False
+
+
+def _keep_identity(targets: Sequence[Contour], results: Sequence[Contour]) -> None:
+    """Give rebuilt contours the ID, direction and start of the ones they replace."""
+    shapes = {c.id: solid_path([c]) for c in targets}
+    free = list(targets)
+    for contour in results:
+        shape = solid_path([contour])
+        source = max(
+            (c for c in free if c.role == contour.role),
+            key=lambda c: abs(
+                pathops.op(shapes[c.id], shape, pathops.PathOp.INTERSECTION).area
+            ),
+            default=None,
+        )
+        if source is None:
+            continue
+        free.remove(source)
+        contour.id = source.id
+        if (contour_area(source) > 0) != (contour_area(contour) > 0):
+            contour.points = reverse_points(contour.points)
+        start = source.points[0]
+        first = min(
+            range(len(contour.points)),
+            key=lambda i: hypot(
+                contour.points[i].x - start.x, contour.points[i].y - start.y
+            ),
+        )
+        contour.points = contour.points[first:] + contour.points[:first]
+
+
 def offset_path(glyph: Drawing, op: OffsetPath) -> None:
     if abs(op.delta) < 1e-6:
         raise NothingToDo("Offset delta is 0.")
@@ -392,6 +528,18 @@ def offset_path(glyph: Drawing, op: OffsetPath) -> None:
     if not targets:
         raise ValueError("Glyph has no closed contours to offset.")
     ink = combined_ink_path(targets)
+    if op.keep_points or op.join == "miter":
+        moved = _offset_points(targets, ink, op)
+        if moved is not None:
+            for contour, points in zip(targets, moved, strict=True):
+                contour.points = points
+            return
+        if op.keep_points:
+            raise ValueError(
+                f"Offsetting by {op.delta:g} with keep_points would fold or merge a "
+                "contour. Use a smaller delta, run remove_overlap first, or drop "
+                "keep_points."
+            )
     stroked = pathops.Path()
     for c in targets:
         draw(c, stroked.getPen())
@@ -408,9 +556,17 @@ def offset_path(glyph: Drawing, op: OffsetPath) -> None:
         stroked,
         pathops.PathOp.UNION if op.delta > 0 else pathops.PathOp.DIFFERENCE,
     )
-    fitted = curve_fit.fit_pathops(out, tolerance=0.8, insert_extrema_nodes=True)
+    if op.join != "round" and not any(
+        p.incoming or p.outgoing or p.offcurves for c in targets for p in c.points
+    ):
+        fitted = [
+            curve_fit.simplify_contour(c, tolerance=0.8) for c in path_contours(out)
+        ]
+    else:
+        fitted = curve_fit.fit_pathops(out, tolerance=0.8, insert_extrema_nodes=True)
     if not fitted:
         raise ValueError("Offset collapsed the contour completely.")
+    _keep_identity(targets, fitted)
     target_ids = {c.id for c in targets}
     pos = glyph.contours.index(targets[0])
     before = [c for c in glyph.contours[:pos] if c.id not in target_ids]

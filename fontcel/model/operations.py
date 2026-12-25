@@ -320,6 +320,7 @@ class OffsetPath(Model):
     delta: float = Field(ge=-2000, le=2000)
     contour: Id | None = None
     join: Literal["round", "miter", "bevel"] = "round"
+    keep_points: bool = False
     source: Id | None = None
 
 

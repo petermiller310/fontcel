@@ -21,7 +21,8 @@ from typing import Any
 
 from .errors import explain
 
-MAX_STEPS = 2_000_000
+# The clock stops a script first. This only bounds a clock that cannot be read.
+MAX_STEPS = 50_000_000
 MAX_ITEMS = 200_000
 MAX_ALLOCATED = 20_000_000
 MAX_DEPTH = 60
@@ -226,7 +227,9 @@ class Interpreter:
         if self.steps > MAX_STEPS:
             raise ScriptError(f"stopped after {MAX_STEPS:,} steps. Check the loops.")
         if self.steps % 256 == 0 and time.monotonic() > self.deadline:
-            raise ScriptError(f"stopped after {self.seconds:g} seconds.")
+            raise ScriptError(
+                f"stopped after {self.seconds:g} seconds. Draw fewer glyphs per call."
+            )
 
     def _checked(self, value: Any) -> Any:
         if isinstance(value, (str, list, tuple, dict, set)) and len(value) > MAX_ITEMS:
@@ -436,7 +439,8 @@ class Interpreter:
                 for op, part in zip(node.ops, node.comparators, strict=True):
                     right = self._value(part, scope)
                     _flat(left)
-                    _flat(right)
+                    if not _quick_lookup(op, left, right):
+                        _flat(right)
                     if not COMPARE[type(op)](left, right):
                         return False
                     left = right
@@ -858,6 +862,15 @@ def _mapping(value: Any) -> dict[Any, Any]:
     if type(value) is not dict:
         raise ScriptError(f"expected a dict and got {_kind(value)}.")
     return value
+
+
+def _quick_lookup(op: ast.cmpop, left: Any, right: Any) -> bool:
+    """A hash lookup, or a plain value searched for in one bounded container."""
+    if not isinstance(op, (ast.In, ast.NotIn)):
+        return False
+    return type(right) in (dict, set) or (
+        isinstance(left, SCALARS) and type(right) in (list, tuple)
+    )
 
 
 def _flat(value: Any, budget: int = 2000) -> int:

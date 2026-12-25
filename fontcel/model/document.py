@@ -342,6 +342,9 @@ class SourceDrawing(Model):
         return self
 
 
+_FEATURE_TAG = re.compile(r"[A-Za-z][A-Za-z0-9]{3}")
+
+
 class ProofFeatures(Model):
     kern: bool = True
     liga: bool = True
@@ -350,6 +353,24 @@ class ProofFeatures(Model):
     extra: dict[str, bool] = Field(default_factory=dict)
     direction: Literal["auto", "ltr", "rtl", "ttb"] = "auto"
     language: str = Field(default="", max_length=16)
+
+    @model_validator(mode="before")
+    @classmethod
+    def accept_any_tag(cls, data: Any) -> Any:
+        """Read `{"frac": true}` as `{"extra": {"frac": true}}`."""
+        if not isinstance(data, dict):
+            return data
+        loose = {
+            key: value
+            for key, value in data.items()
+            if key not in cls.model_fields
+            and isinstance(key, str)
+            and _FEATURE_TAG.fullmatch(key)
+        }
+        if not loose:
+            return data
+        rest = {key: value for key, value in data.items() if key not in loose}
+        return {**rest, "extra": {**rest.get("extra", {}), **loose}}
 
     def to_harfbuzz(self) -> dict[str, bool]:
         return {

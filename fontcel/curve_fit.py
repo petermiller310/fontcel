@@ -453,6 +453,74 @@ def _collect_line_curve_splits(
     return pts, forced_splits, tangent_out, tangent_in
 
 
+def _bends(points: Sequence[complex]) -> list[float]:
+    """Signed turn at each corner of a closed polygon, in radians."""
+    turns = []
+    for i, p in enumerate(points):
+        before = p - points[i - 1]
+        after = points[(i + 1) % len(points)] - p
+        turns.append(math.atan2((before.conjugate() * after).imag, _dot(before, after)))
+    return turns
+
+
+def _flattened_curve(
+    points: Sequence[complex], tolerance: float, corner_angle: float
+) -> bool:
+    """Whether some of the corners trace a curve instead of being drawn as corners.
+
+    A traced curve turns the same way several times in a row, in steps so short
+    that an arc through them stays on the edges. Drawn facets are longer: an arc
+    would leave them, and fitting one adds stray handles at every corner.
+    """
+    turns, n = _bends(points), len(points)
+    limit = math.radians(corner_angle)
+
+    def follows(i: int) -> bool:
+        a, b = turns[i], turns[(i + 1) % n]
+        if a * b <= 0 or max(abs(a), abs(b)) >= limit:
+            return False
+        edge = abs(points[(i + 1) % n] - points[i])
+        return edge * max(abs(a), abs(b)) / 8 <= 2 * tolerance
+
+    run = 0
+    for i in range(2 * n):
+        run = run + 1 if follows(i % n) else 0
+        if run >= 3:
+            return True
+    return False
+
+
+def _drop_flat(points: Sequence[complex], tolerance: float) -> list[int]:
+    """Corners of a closed polygon that matter at this tolerance, in order."""
+    first = min(range(len(points)), key=lambda i: (points[i].real, points[i].imag))
+    ring = [*range(first, len(points)), *range(first)]
+    far = max(range(len(ring)), key=lambda k: abs(points[ring[k]] - points[first]))
+    kept = {0, far}
+    spans = [(0, far), (far, len(ring))]
+    while spans:
+        start, end = spans.pop()
+        a, b = points[ring[start]], points[ring[end % len(ring)]]
+        chord = b - a
+        length = abs(chord)
+
+        def gap(
+            k: int, a: complex = a, chord: complex = chord, length: float = length
+        ) -> float:
+            offset = points[ring[k]] - a
+            if length < 1e-9:
+                return abs(offset)
+            along = max(0.0, min(1.0, _dot(offset, chord) / length**2))
+            return abs(offset - chord * along)
+
+        if end - start < 2:
+            continue
+        split = max(range(start + 1, end), key=gap)
+        if gap(split) > tolerance:
+            kept.add(split)
+            spans += [(start, split), (split, end)]
+    return sorted(ring[k] for k in kept)
+
+
 def simplify_contour(
     contour: Contour,
     *,
@@ -460,6 +528,19 @@ def simplify_contour(
     corner_angle: float = 38.0,
     insert_extrema_nodes: bool = True,
 ) -> Contour:
+    corners = [complex(p.x, p.y) for p in contour.points]
+    if (
+        contour.curve_type == "cubic"
+        and len(corners) >= 3
+        and not any(p.incoming or p.outgoing for p in contour.points)
+        and not _flattened_curve(corners, tolerance, corner_angle)
+    ):
+        kept = _drop_flat(corners, tolerance)
+        if len(kept) < 3:
+            return contour
+        return contour.model_copy(
+            update={"points": [contour.points[i].model_copy() for i in kept]}
+        )
     step = max(2.0, min(6.0, tolerance * 2.5))
     primitives: list[tuple[str, list[complex], complex, complex, float]] = []
     for i, a in enumerate(contour.points):
