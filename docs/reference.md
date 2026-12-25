@@ -61,7 +61,7 @@ For a raster specimen, use the [reference image workflow](../fontcel/skills/desi
 
 ### Checking a font
 
-Use **QA** or `validate_font` to check a compiled project or local file. Checks cover tables, naming, vertical metrics, sidebearings, outlines, layout and variation tables, HarfBuzz shaping, and rasterization. Pass `required_text` or `target_repertoire` to check coverage. External checks can use FontBakery when installed.
+Use **QA** or `validate_font` to check a compiled project or local file. Checks cover tables, naming, vertical metrics, sidebearings, outlines, layout and variation tables, HarfBuzz shaping, and rasterization. Variable fonts also fail when start points or contour order differ between masters, which breaks the weights in between; `font.fix_compatibility()` in a script repairs that. Pass `required_text` or `target_repertoire` to check coverage. External checks can use FontBakery when installed.
 
 Compiled exports run binary checks, including OpenType Sanitizer. Fontcel looks for `FONTCEL_OTS_SANITIZE`, then `ots-sanitize` on your path, then the executable supplied by the `opentype-sanitizer` dependency. A missing sanitizer produces a warning. A failed validation blocks the export.
 
@@ -81,7 +81,7 @@ Start with the [design and review workflow](../fontcel/skills/design-typeface/SK
 | `import_specimen_sheet` | Trace a raster reference into editable glyphs. Separate rows with newlines in `characters`. Optionally set crop, threshold, or polarity. |
 | `critique_family` | Measure structural and optical issues at a weight or axis location. |
 | `render_critique` | Inspect one to six glyphs in a PNG with handles, curvature combs, heatmaps, and rhythm strips. |
-| `render_specimen` | Render `full`, `text`, `spacing`, `reference`, or `review` sheets. Review shows 28 glyphs per page and accepts character, glyph ID, and status filters. |
+| `render_specimen` | Render `full`, `text`, `spacing`, `reference`, or `review` sheets. Review shows 28 glyphs per page and accepts character, glyph ID, and status filters. Pass `features={"dlig": true}` to try OpenType features in the other proofs. |
 | `validate_font` | [Check a binary](#checking-a-font) compiled from a project or read from disk. |
 | `compare_revisions` | Compare [revisions or files](#comparing-revisions) and optionally generate an HTML report. |
 | `export_font` | Write [fonts, sources, or proofs](#import-and-export) to the project export folder. |

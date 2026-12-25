@@ -25,6 +25,7 @@ from fontTools.pens.boundsPen import BoundsPen
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFont
 
+from . import interpolation
 from .catalog import REPERTOIRE_PRESETS
 from .drawing import resolved
 from .font import font_bytes, is_undrawn_placeholder
@@ -814,6 +815,8 @@ def validate_bytes(
                 )
             )
 
+            checks.append(_interpolation_check(tt))
+
         # 11. Shaping & FreeType rasterization smoke check
         sr_fails: list[str] = []
         sample_text = _pick_sample_text(best_cmap)
@@ -935,6 +938,36 @@ def validate_family(
         run_external=run_external,
         target_repertoire=target_repertoire,
         required_text=required_text,
+    )
+
+
+def _interpolation_check(tt: TTFont) -> dict[str, Any]:
+    """Point counts can agree while the points themselves cross between masters."""
+    found = interpolation.scrambled_binary(tt)
+    crossed = [n for n, why in found.items() if why != ["collapses between masters"]]
+    thin = [n for n in found if n not in crossed]
+
+    def names(glyphs: list[str]) -> str:
+        more = f" (+{len(glyphs) - 12} more)" if len(glyphs) > 12 else ""
+        return ", ".join(glyphs[:12]) + more
+
+    messages = []
+    if crossed:
+        messages.append(
+            f"{len(crossed)} glyph(s) scramble between masters because start points or "
+            f"contour order differ: {names(crossed)}. Run font.fix_compatibility() in "
+            "run_glyph_script, then validate again"
+        )
+    if thin:
+        messages.append(
+            f"{len(thin)} glyph(s) lose much of a contour halfway between masters: "
+            f"{names(thin)}. Render them at a middle location and check the point order"
+        )
+    return _check(
+        "interpolation",
+        "fail" if crossed else "warn" if thin else "pass",
+        ". ".join(messages) if messages else "No glyph scrambles between masters.",
+        {"glyphs": found} if found else None,
     )
 
 

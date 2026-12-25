@@ -10,7 +10,7 @@ from fontTools.varLib.models import (
     piecewiseLinearMap,
 )
 
-from . import sources
+from . import interpolation, sources
 from .drawing import align_components, contour_area, draw, reverse_points
 from .geometry_types import Drawing
 from .model import (
@@ -18,6 +18,7 @@ from .model import (
     Contour,
     Coord,
     Family,
+    Glyph,
     SourceDrawing,
     VerticalMetrics,
     by_id,
@@ -251,6 +252,13 @@ def _best_aligned_contour(base: Contour, cand: Contour) -> Contour:
     )
 
 
+def _still_scrambled(master: str, glyph: Glyph, other: Drawing) -> list[dict[str, str]]:
+    return [
+        {"master": master, "glyph": glyph.id, "where": where, "reason": reason}
+        for where, reason in interpolation.scrambled(glyph, other)
+    ]
+
+
 def fix_compatibility(family: Family, glyph: str | None = None) -> dict[str, Any]:
     """Auto-repair contour order, winding direction, start points, and IDs across masters."""
     fixed_glyphs: list[str] = []
@@ -264,6 +272,8 @@ def fix_compatibility(family: Family, glyph: str | None = None) -> dict[str, Any
             if other is None:
                 continue
             if not issues(g, other):
+                changed_any |= interpolation.unscramble(g, other)
+                remaining.extend(_still_scrambled(m.id, g, other))
                 continue
             if len(g.contours) == len(other.contours):
                 pool = list(other.contours)
@@ -316,6 +326,9 @@ def fix_compatibility(family: Family, glyph: str | None = None) -> dict[str, Any
             if left := issues(g, other):
                 for item in left:
                     remaining.append({"master": m.id, "glyph": g.id, **item})
+            else:
+                changed_any |= interpolation.unscramble(g, other)
+                remaining.extend(_still_scrambled(m.id, g, other))
         if changed_any:
             fixed_glyphs.append(g.id)
     return {"fixed_glyphs": fixed_glyphs, "remaining_issues": remaining}
