@@ -75,6 +75,19 @@ def create_master(f: Family, op: CreateMaster) -> None:
     )
 
 
+def cover_glyphs(family: Family) -> None:
+    """Give every full master each glyph of the family, copying Regular where new."""
+    known = {g.id for g in family.glyphs}
+    for m in family.masters:
+        if m.sparse:
+            m.drawings = {gid: d for gid, d in m.drawings.items() if gid in known}
+        else:
+            m.drawings = {
+                g.id: m.drawings[g.id] if g.id in m.drawings else capture(g)
+                for g in family.glyphs
+            }
+
+
 def align_to_base(base: Glyph, drawing: SourceDrawing) -> SourceDrawing:
     """Reuse Regular contour and point IDs when a master drawing has matching topology."""
     aligned = drawing.model_copy(deep=True)

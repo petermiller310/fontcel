@@ -602,15 +602,7 @@ def prepare(family: Family) -> PreparedEdit:
         raise ValueError(
             "This would leave the family with no glyphs. Add or keep at least one."
         )
-    known = {g.id for g in family.glyphs}
-    for m in family.masters:
-        if m.sparse:
-            m.drawings = {gid: d for gid, d in m.drawings.items() if gid in known}
-        else:
-            m.drawings = {
-                g.id: m.drawings[g.id] if g.id in m.drawings else sources.capture(g)
-                for g in family.glyphs
-            }
+    sources.cover_glyphs(family)
     align_components(family)
     raw = family.model_dump_json()
     return PreparedEdit(Family.model_validate_json(raw), _raw=raw)

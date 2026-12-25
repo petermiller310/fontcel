@@ -186,6 +186,13 @@ def test_script_reply_names_what_other_masters_are_missing() -> None:
     assert server._master_warnings(after, ["L"]) == []
 
 
+def test_a_new_glyph_reaches_every_master() -> None:
+    family = _family([_contour("a", L_SHAPE)], [_contour("a", BOLD_L)])
+    after, _ = _run(family, 'font.glyph("I", advance=200).rect(50, 0, 100, 700)')
+    assert bounds(after.masters[0].drawings["I"]) == (50, 0, 150, 700)
+    assert interpolation.scrambled_glyphs(after) == []
+
+
 def test_clearing_a_glyph_keeps_its_anchors() -> None:
     family = _family([_contour("a", L_SHAPE)], [_contour("a", BOLD_L)])
     after, _ = _run(

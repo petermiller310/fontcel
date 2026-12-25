@@ -1458,6 +1458,7 @@ def _run_interpret(
             # Sharing IDs only says the counts agree. Line the points up too.
             interpolation.unscramble(base, drawing)
         by_id(working.masters, mid).drawings[gid] = drawing
+    sources.cover_glyphs(working)
     if working.features_fea != features_before:
         validate_fea(working)
     raw = working.model_dump_json()
